@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Downloads Tab</title>
+    <style>
+        .downloadsItem { border: 1px solid rgba(128, 128, 128, 0.4); border-radius: 4px; padding: 0.6em 0.8em; margin-bottom: 0.6em; }
+        .downloadsItemTitle { font-weight: 600; margin-bottom: 0.2em; }
+        .downloadsItemMeta { opacity: 0.8; font-size: 0.9em; margin-bottom: 0.4em; }
+        .downloadsProgress { height: 8px; background: rgba(128, 128, 128, 0.3); border-radius: 4px; overflow: hidden; margin-bottom: 0.4em; }
+        .downloadsProgressBar { height: 100%; background: #00a4dc; }
+        .downloadsError { color: #e81123; font-size: 0.9em; margin-bottom: 0.4em; }
+        .downloadsSection { margin-top: 1.5em; }
+    </style>
+</head>
+<body>
+    <div id="downloadsTabPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="downloadsTabForm">
+                    <div class="sectionTitleContainer flex align-items-center">
+                        <h2 class="sectionTitle">Downloads Tab</h2>
+                    </div>
+                    <p>Shows the Sonarr/Radarr download queue and qBittorrent progress in one place. Admin only. Fill in your services below, save, then use Refresh to load the queue.</p>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="txtSonarrUrl">Sonarr URL</label>
+                        <input is="emby-input" type="text" id="txtSonarrUrl" placeholder="http://192.168.1.10:8989" class="emby-input" />
+                        <div class="fieldDescription">Base URL of Sonarr, no trailing slash.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="txtSonarrApiKey">Sonarr API key</label>
+                        <input is="emby-input" type="text" id="txtSonarrApiKey" placeholder="" class="emby-input" />
+                        <div class="fieldDescription">Sonarr &gt; Settings &gt; General &gt; Security &gt; API Key.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="txtRadarrUrl">Radarr URL</label>
+                        <input is="emby-input" type="text" id="txtRadarrUrl" placeholder="http://192.168.1.10:7878" class="emby-input" />
+                        <div class="fieldDescription">Base URL of Radarr, no trailing slash.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="txtRadarrApiKey">Radarr API key</label>
+                        <input is="emby-input" type="text" id="txtRadarrApiKey" placeholder="" class="emby-input" />
+                        <div class="fieldDescription">Radarr &gt; Settings &gt; General &gt; Security &gt; API Key.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="txtQbitUrl">qBittorrent URL</label>
+                        <input is="emby-input" type="text" id="txtQbitUrl" placeholder="http://192.168.1.10:8080" class="emby-input" />
+                        <div class="fieldDescription">Base URL of the qBittorrent Web UI, no trailing slash.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="txtQbitUser">qBittorrent username</label>
+                        <input is="emby-input" type="text" id="txtQbitUser" placeholder="" class="emby-input" />
+                        <div class="fieldDescription">qBittorrent Web UI username.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="txtQbitPass">qBittorrent password</label>
+                        <input is="emby-input" type="password" id="txtQbitPass" placeholder="" class="emby-input" />
+                        <div class="fieldDescription">qBittorrent Web UI password. Stored unencrypted in the plugin config file, like other Jellyfin plugin settings — local network only.</div>
+                    </div>
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">Save</button>
+                    </div>
+                </form>
+
+                <div class="downloadsSection">
+                    <div class="sectionTitleContainer flex align-items-center">
+                        <h2 class="sectionTitle">Download queue</h2>
+                        <button is="emby-button" type="button" id="refreshBtn" class="raised emby-button" style="margin-left: auto;">Refresh</button>
+                    </div>
+                    <p id="updatedAt"></p>
+                    <div id="statusError" class="downloadsError" style="display: none;"></div>
+                    <div id="serviceStatus"></div>
+
+                    <h3>Downloading</h3>
+                    <div id="downloadingList"></div>
+                    <p id="downloadingEmpty">Nothing downloading.</p>
+
+                    <h3>Stuck / failed</h3>
+                    <div id="stuckList"></div>
+                    <p id="stuckEmpty">Nothing stuck or failed.</p>
+
+                    <h3>Ready to watch</h3>
+                    <div id="readyList"></div>
+                    <p id="readyEmpty">Nothing imported yet.</p>
+                </div>
+            </div>
+        </div>
+        <script type="text/javascript">
+            var DownloadsTab = (function () {
+                var pluginId = 'b8a20851-a527-4468-97ce-0274921851c6';
+
+                function esc(s) {
+                    return String(s == null ? '' : s)
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;');
+                }
+
+                function formatBytes(bytes) {
+                    if (!bytes || bytes <= 0) return '0 B';
+                    var units = ['B', 'KB', 'MB', 'GB', 'TB'];
+                    var i = Math.floor(Math.log(bytes) / Math.log(1024));
+                    if (i >= units.length) i = units.length - 1;
+                    return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+                }
+
+                function formatEta(seconds) {
+                    if (seconds == null || seconds <= 0) return '';
+                    if (seconds < 60) return seconds + 's';
+                    var m = Math.floor(seconds / 60);
+                    if (m < 60) return m + 'm';
+                    var h = Math.floor(m / 60);
+                    if (h < 48) return h + 'h ' + (m % 60) + 'm';
+                    return Math.floor(h / 24) + 'd ' + (h % 24) + 'h';
+                }
+
+                function itemHtml(item) {
+                    var pct = Math.max(0, Math.min(100, item.ProgressPercent || 0));
+                    var meta = [];
+                    meta.push(pct.toFixed(1) + '%');
+                    if (item.DownloadSpeedBytes > 0) meta.push(formatBytes(item.DownloadSpeedBytes) + '/s');
+                    if (item.EtaSeconds != null && item.EtaSeconds > 0) meta.push('ETA ' + formatEta(item.EtaSeconds));
+                    if (item.SizeBytes > 0) meta.push(formatBytes(item.SizeBytes - (item.SizeLeftBytes || 0)) + ' / ' + formatBytes(item.SizeBytes));
+                    var html = '<div class="downloadsItem">';
+                    html += '<div class="downloadsItemTitle">' + esc(item.Title) + '</div>';
+                    html += '<div class="downloadsItemMeta">' + esc(item.Source) + ' &bull; ' + esc(item.Status) + ' &bull; ' + meta.join(' &bull; ') + '</div>';
+                    html += '<div class="downloadsProgress"><div class="downloadsProgressBar" style="width:' + pct + '%"></div></div>';
+                    if (item.ErrorMessage) html += '<div class="downloadsError">' + esc(item.ErrorMessage) + '</div>';
+                    if (item.CanRetry && (item.IsStuck || item.IsFailed)) {
+                        html += '<button is="emby-button" type="button" class="raised emby-button" data-retry-source="' + esc(item.Source) + '" data-retry-id="' + esc(item.Id) + '">Retry search</button>';
+                    }
+                    html += '</div>';
+                    return html;
+                }
+
+                function renderList(listSel, emptySel, items) {
+                    var list = document.querySelector(listSel);
+                    var empty = document.querySelector(emptySel);
+                    items = items || [];
+                    if (!items.length) {
+                        list.innerHTML = '';
+                        empty.style.display = '';
+                        return;
+                    }
+                    empty.style.display = 'none';
+                    var html = '';
+                    items.forEach(function (item) { html += itemHtml(item); });
+                    list.innerHTML = html;
+                }
+
+                function render(status) {
+                    var servicesEl = document.querySelector('#serviceStatus');
+                    var html = '';
+                    (status.Services || []).forEach(function (s) {
+                        var state = s.Reachable ? 'Online' : (s.Configured ? 'Unreachable' : 'Not configured');
+                        html += '<div>' + esc(s.Name) + ': ' + state + (s.Error ? ' &mdash; ' + esc(s.Error) : '') + '</div>';
+                    });
+                    servicesEl.innerHTML = html;
+
+                    renderList('#downloadingList', '#downloadingEmpty', status.Downloading);
+                    renderList('#stuckList', '#stuckEmpty', status.StuckOrFailed);
+                    renderList('#readyList', '#readyEmpty', status.ReadyToWatch);
+
+                    var stamp = document.querySelector('#updatedAt');
+                    if (stamp) stamp.textContent = status.GeneratedAtUtc ? ('Updated ' + new Date(status.GeneratedAtUtc).toLocaleString()) : '';
+                }
+
+                function loadStatus() {
+                    var err = document.querySelector('#statusError');
+                    if (err) err.style.display = 'none';
+                    ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('Plugins/DownloadsTab/Status'), dataType: 'json' })
+                        .then(function (status) { render(status); })
+                        .fail(function () {
+                            if (err) {
+                                err.style.display = '';
+                                err.textContent = 'Could not load download status. Is the plugin installed and are you signed in as an admin?';
+                            }
+                        });
+                }
+
+                function retrySearch(source, id, btn) {
+                    if (btn) btn.disabled = true;
+                    ApiClient.ajax({
+                        type: 'POST',
+                        url: ApiClient.getUrl('Plugins/DownloadsTab/RetrySearch'),
+                        data: JSON.stringify({ source: source, id: id }),
+                        contentType: 'application/json',
+                        dataType: 'json'
+                    }).then(function (res) {
+                        Dashboard.alert((res && res.Message) ? res.Message : 'Retry started.');
+                        loadStatus();
+                    }).fail(function (xhr) {
+                        var msg = 'Retry failed.';
+                        try {
+                            var body = JSON.parse(xhr.responseText);
+                            if (body && body.Message) msg = body.Message;
+                        } catch (e) { /* keep default message */ }
+                        Dashboard.alert(msg);
+                        if (btn) btn.disabled = false;
+                    });
+                }
+
+                document.querySelector('#downloadsTabPage').addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        document.querySelector('#txtSonarrUrl').value = config.SonarrUrl || '';
+                        document.querySelector('#txtSonarrApiKey').value = config.SonarrApiKey || '';
+                        document.querySelector('#txtRadarrUrl').value = config.RadarrUrl || '';
+                        document.querySelector('#txtRadarrApiKey').value = config.RadarrApiKey || '';
+                        document.querySelector('#txtQbitUrl').value = config.QBittorrentUrl || '';
+                        document.querySelector('#txtQbitUser').value = config.QBittorrentUsername || '';
+                        document.querySelector('#txtQbitPass').value = config.QBittorrentPassword || '';
+                        Dashboard.hideLoadingMsg();
+                    });
+                    loadStatus();
+                });
+
+                document.querySelector('#downloadsTabForm').addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        config.SonarrUrl = document.querySelector('#txtSonarrUrl').value;
+                        config.SonarrApiKey = document.querySelector('#txtSonarrApiKey').value;
+                        config.RadarrUrl = document.querySelector('#txtRadarrUrl').value;
+                        config.RadarrApiKey = document.querySelector('#txtRadarrApiKey').value;
+                        config.QBittorrentUrl = document.querySelector('#txtQbitUrl').value;
+                        config.QBittorrentUsername = document.querySelector('#txtQbitUser').value;
+                        config.QBittorrentPassword = document.querySelector('#txtQbitPass').value;
+                        ApiClient.updatePluginConfiguration(pluginId, config).then(Dashboard.processPluginConfigurationUpdateResult);
+                    });
+                    return false;
+                });
+
+                document.querySelector('#downloadsTabPage').addEventListener('click', function (e) {
+                    var t = e.target;
+                    if (t && t.id === 'refreshBtn') {
+                        loadStatus();
+                        return;
+                    }
+                    var retryBtn = (t && t.closest) ? t.closest('[data-retry-source]') : null;
+                    if (retryBtn) {
+                        retrySearch(retryBtn.getAttribute('data-retry-source'), retryBtn.getAttribute('data-retry-id'), retryBtn);
+                    }
+                });
+
+                return {};
+            })();
+        </script>
+    </div>
+</body>
+</html>

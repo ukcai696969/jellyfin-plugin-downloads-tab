@@ -1,0 +1,28 @@
+# Build metadata for the Jellyfin plugin repository tooling
+# (jellyfin-plugin-manifest / jprm). Used to generate manifest.json when
+# publishing a release. Field names follow the template's build.yaml.
+name: "Downloads Tab"
+guid: "b8a20851-a527-4468-97ce-0274921851c6"
+version: "1.0.0.0"
+targetAbi: "12.0.0.0"
+framework: "net10.0"
+owner: "ukcai696969"
+overview: "Admin-only tab showing the Sonarr/Radarr download queue and qBittorrent progress, with retry search."
+category: "General"
+description: |
+  Adds an admin-only Downloads tab to Jellyfin (Dashboard > Plugins > Downloads Tab).
+
+  It shows, in one place:
+  - the Sonarr and Radarr download queues (progress, ETA, errors),
+  - qBittorrent torrents with progress %, download speed and ETA,
+  - items that look stuck or failed, with a Retry search button,
+  - items that finished downloading / were imported and are ready to watch.
+
+  Solo-user plugin: no request system, no multi-user features. All API
+  endpoints require an administrator. Connection details (Sonarr/Radarr
+  URLs + API keys, qBittorrent URL + login) are set in the plugin settings —
+  nothing is hardcoded.
+artifacts:
+  - "Jellyfin.Plugin.DownloadsTab.dll"
+changelog: |
+  1.0.0.0: Initial release.
