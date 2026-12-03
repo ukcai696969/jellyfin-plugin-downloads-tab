@@ -35,9 +35,11 @@ The DLL lands in
 ## Install
 
 1. On the Jellyfin server, create the folder
-   `<jellyfin-config>/plugins/DownloadsTab/` (next to the other plugin
-   folders). In Docker this is usually `/config/plugins/DownloadsTab/`.
-2. Copy `Jellyfin.Plugin.DownloadsTab.dll` into it.
+   `<jellyfin-config>/plugins/DownloadsTab_1.0.0.0/` (next to the other plugin
+   folders). In Docker this is usually `/config/plugins/DownloadsTab_1.0.0.0/`.
+   The folder name must include the version (`_1.0.0.0`); that is the layout
+   Jellyfin's plugin loader expects.
+2. Copy `Jellyfin.Plugin.DownloadsTab.dll` **and** `meta.json` into it.
 3. Restart Jellyfin.
 4. Open **Dashboard → Plugins → Downloads Tab**.
 

@@ -4,7 +4,7 @@
 name: "Downloads Tab"
 guid: "b8a20851-a527-4468-97ce-0274921851c6"
 version: "1.0.0.0"
-targetAbi: "12.0.0.0"
+targetAbi: "12.4.0.0"
 framework: "net10.0"
 owner: "ukcai696969"
 overview: "Admin-only tab showing the Sonarr/Radarr download queue and qBittorrent progress, with retry search."
